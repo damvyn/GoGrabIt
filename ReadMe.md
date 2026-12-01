@@ -86,6 +86,7 @@ It can be combined with **-Destination**. The installation prints its result as 
 | LibreCAD | [New-LibreCad.ps1](Scripts/New-LibreCad.ps1) | [New-LibreCad.Tests.ps1](Tests/New-LibreCad.Tests.ps1) |
 | LibreOffice | [New-LibreOffice.ps1](Scripts/New-LibreOffice.ps1) | [New-LibreOffice.Tests.ps1](Tests/New-LibreOffice.Tests.ps1) |
 | Microsoft Edge | [New-MicrosoftEdge.ps1](Scripts/New-MicrosoftEdge.ps1) | [New-MicrosoftEdge.Tests.ps1](Tests/New-MicrosoftEdge.Tests.ps1) |
+| Miniconda | [New-Miniconda.ps1](Scripts/New-Miniconda.ps1) | [New-Miniconda.Tests.ps1](Tests/New-Miniconda.Tests.ps1) |
 | MySQL Connector/ODBC | [New-MySQLConnectorODBC.ps1](Scripts/New-MySQLConnectorODBC.ps1) | [New-MySQLConnectorODBC.Tests.ps1](Tests/New-MySQLConnectorODBC.Tests.ps1) |
 | NanaZip | [New-NanaZip.ps1](Scripts/New-NanaZip.ps1) | [New-NanaZip.Tests.ps1](Tests/New-NanaZip.Tests.ps1) |
 | Node.js | [New-NodeJs.ps1](Scripts/New-NodeJs.ps1) | [New-NodeJs.Tests.ps1](Tests/New-NodeJs.Tests.ps1) |
