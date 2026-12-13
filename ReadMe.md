@@ -177,6 +177,3 @@ It can be combined with **-Destination**. The installation prints its result as 
 | Zoom Client for VDI | [New-ZoomVDI.ps1](Scripts/New-ZoomVDI.ps1) | [New-ZoomVDI.Tests.ps1](Tests/New-ZoomVDI.Tests.ps1) |
 
 Apps that are not covered yet, and why, are listed in [ToDo.md](ToDo.md). Scripts that cannot install silently are kept in the [Problems](Problems) folder.
-
-### 🛠️ What did you build it with?
-Scripts works in Powershell 5.1 and newer.
