@@ -65,6 +65,49 @@ Describe 'New-TotalCommander.ps1' {
         }
     }
 
+    Context 'Patch release' {
+        BeforeEach {
+            $TestDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
+            $null = New-Item -Path $TestDir -ItemType:Directory -Force
+
+            Mock Resolve-DnsName { return [pscustomobject]@{ Strings = @('10.11.58.1;1') } }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                Set-Content -Path $OutFile -Value 'fake exe content' -Force
+            } -ParameterFilter { $OutFile }
+
+            & $ScriptPath -Destination $TestDir
+        }
+
+        It 'Keep the third version number' {
+            Join-Path $TestDir 'Christian Ghisler\Total Commander-11.58.1' | Should -Exist
+        }
+
+        It 'Download the patch installer' {
+            Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+                $Uri -eq 'https://totalcommander.ch/115801/tcmd115801x64.exe'
+            }
+        }
+    }
+
+    Context 'Single digit minor version' {
+        It 'Pad the minor version to two digits' {
+            $TestDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
+            Mock Resolve-DnsName { return [pscustomobject]@{ Strings = @('10.12.5.0;1') } }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                Set-Content -Path $OutFile -Value 'fake exe content' -Force
+            } -ParameterFilter { $OutFile }
+
+            & $ScriptPath -Destination $TestDir
+
+            Join-Path $TestDir 'Christian Ghisler\Total Commander-12.05' | Should -Exist
+            Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+                $Uri -eq 'https://totalcommander.ch/1205/tcmd1205x64.exe'
+            }
+        }
+    }
+
     Context 'Call without -Destination' {
 
         It 'Use $PSScriptRoot as default destination root' {

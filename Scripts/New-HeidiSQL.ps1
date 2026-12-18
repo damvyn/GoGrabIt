@@ -5,8 +5,8 @@ param( [string]$Destination, [switch]$Install )
 # Product information
 $productName = 'HeidiSQL'
 $vendorName = 'Heidi SQL'
-$productUrl = 'https://api.github.com/repos/HeidiSQL/HeidiSQL/releases/latest'
-$searchPattern = '_Setup\.exe$'
+$productUrl = 'https://api.github.com/repos/HeidiSQL/HeidiSQL/releases'
+$searchPattern = '^HeidiSQL_(\d+(\.\d+)+)_Setup\.exe$'   # installer file name, version in brackets
 $installParams = '/ALLUSERS /VERYSILENT /NORESTART /TASKS=`"associatesqlfiles`"'
 $exitCodes = "0, 3010"
 # ------------------------------------------------------------------------------
@@ -41,8 +41,16 @@ try {
 
 # ------------------------------------------------------------------------------
 # get product version and validate
-$version = $response.tag_name -replace '[A-Za-z]', ''
-if ($version -match "\d+(\.\d+)+") {
+# Not every release has a Windows installer (some are Linux or macOS only) and the tag is short
+# (v12.23 = 12.23.0.7453): take the highest setup file of all stable releases, version from its name
+$asset = $response |
+    Where-Object { -not $_.prerelease -and -not $_.draft } |
+    ForEach-Object { $_.assets } |
+    Where-Object { $_.name -match $searchPattern } |
+    Sort-Object { [version]($_.name -replace $searchPattern, '$1') } |
+    Select-Object -Last 1
+$version = if ($asset.name -match $searchPattern) { $Matches[1] }
+if ($version -match "^\d+(\.\d+)+$") {
     Write-Host " * Found product version $version"
 } else {
     Write-Host " * Cannot detect product version." @fail
@@ -50,9 +58,7 @@ if ($version -match "\d+(\.\d+)+") {
 }
 
 # get direct download Url and validate
-$downloadUrl = $response.assets |
-    Where-Object { $_.name -match $searchPattern } |
-    Select-Object -First 1 -ExpandProperty browser_download_url
+$downloadUrl = $asset.browser_download_url
 if ([string]::IsNullOrEmpty($downloadUrl)) {
     Write-Host " * Download link was not detected" @fail
     exit 1

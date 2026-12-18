@@ -6,19 +6,23 @@ Describe 'New-HeidiSQL.ps1' {
         $script:ScriptDir = Join-Path -Path $RootPath -ChildPath "Scripts"
         $script:ScriptPath = Join-Path -Path $ScriptDir -ChildPath "New-HeidiSQL.ps1"
 
-        $script:FakeReply = [pscustomobject]@{
-            tag_name = 'v12.8'
-            assets = @(
-                [pscustomobject]@{
-                    name = 'HeidiSQL_12.8.0.6908_64_Portable.zip'
-                    browser_download_url = 'https://example.com/download/HeidiSQL_12.8.0.6908_64_Portable.zip'
-                },
-                [pscustomobject]@{
-                    name = 'HeidiSQL_12.8.0.6908_Setup.exe'
-                    browser_download_url = 'https://example.com/download/HeidiSQL_12.8.0.6908_Setup.exe'
-                }
-            )
-        }
+        # newest first, like the API: a release without a Windows installer, a pre-release,
+        # the expected one and an older one (12.9 is higher than 12.23 as text)
+        $script:FakeReply = @(
+            [pscustomobject]@{ tag_name = 'v12.24'; prerelease = $false; draft = $false; assets = @(
+                [pscustomobject]@{ name = 'heidisql_12.24_amd64.deb'; browser_download_url = 'https://example.com/download/heidisql_12.24_amd64.deb' }
+            ) },
+            [pscustomobject]@{ tag_name = 'v12.30-beta'; prerelease = $true; draft = $false; assets = @(
+                [pscustomobject]@{ name = 'HeidiSQL_12.30.0.7600_Setup.exe'; browser_download_url = 'https://example.com/download/HeidiSQL_12.30.0.7600_Setup.exe' }
+            ) },
+            [pscustomobject]@{ tag_name = 'v12.23'; prerelease = $false; draft = $false; assets = @(
+                [pscustomobject]@{ name = 'HeidiSQL_12.23_64_Portable.zip'; browser_download_url = 'https://example.com/download/HeidiSQL_12.23_64_Portable.zip' },
+                [pscustomobject]@{ name = 'HeidiSQL_12.23.0.7453_Setup.exe'; browser_download_url = 'https://example.com/download/HeidiSQL_12.23.0.7453_Setup.exe' }
+            ) },
+            [pscustomobject]@{ tag_name = 'v12.9'; prerelease = $false; draft = $false; assets = @(
+                [pscustomobject]@{ name = 'HeidiSQL_12.9.0.6999_Setup.exe'; browser_download_url = 'https://example.com/download/HeidiSQL_12.9.0.6999_Setup.exe' }
+            ) }
+        )
     }
 
     Context 'Happy Path' {
@@ -38,44 +42,44 @@ Describe 'New-HeidiSQL.ps1' {
 
         It 'Call Invoke-RestMethod for correct API' {
             Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq 'https://api.github.com/repos/HeidiSQL/HeidiSQL/releases/latest'
+                $Uri -eq 'https://api.github.com/repos/HeidiSQL/HeidiSQL/releases'
             }
         }
 
-        It 'Search pattern selects correct asset' {
+        It 'Select the highest stable setup file' {
             Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq 'https://example.com/download/HeidiSQL_12.8.0.6908_Setup.exe'
+                $Uri -eq 'https://example.com/download/HeidiSQL_12.23.0.7453_Setup.exe'
             }
         }
 
         It 'Create folder structure Vendor\Product-Version' {
-            $expectedDir = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.8'
+            $expectedDir = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.23.0.7453'
             $expectedDir | Should -Exist
         }
 
         It 'Download exe to the Vendor\Product-Version' {
-            $expectedFile = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.8\HeidiSQL_12.8.0.6908_Setup.exe'
+            $expectedFile = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.23.0.7453\HeidiSQL_12.23.0.7453_Setup.exe'
             $expectedFile | Should -Exist
         }
 
         It 'Create Install.ps1 script' {
-            $expectedInstallScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.8\Install.ps1'
+            $expectedInstallScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.23.0.7453\Install.ps1'
             $expectedInstallScript | Should -Exist
         }
 
         It 'Install.ps1 contains correct values' {
-            $installScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.8\Install.ps1'
+            $installScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.23.0.7453\Install.ps1'
             $content = Get-Content -Path $installScript -Raw
-            $content | Should -Match ([regex]::Escape('HeidiSQL_12.8.0.6908_Setup.exe'))
+            $content | Should -Match ([regex]::Escape('HeidiSQL_12.23.0.7453_Setup.exe'))
             $content | Should -Match ([regex]::Escape('/ALLUSERS'))
             $content | Should -Match ([regex]::Escape('/VERYSILENT'))
             $content | Should -Match ([regex]::Escape('/NORESTART'))
         }
 
         It 'Install.ps1 has product name and version' {
-            $installScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.8\Install.ps1'
+            $installScript = Join-Path $TestDir 'Heidi SQL\HeidiSQL-12.23.0.7453\Install.ps1'
             $content = Get-Content -Path $installScript -Raw
-            $content | Should -Match ([regex]::Escape('Install HeidiSQL 12.8...'))
+            $content | Should -Match ([regex]::Escape('Install HeidiSQL 12.23.0.7453...'))
             $content | Should -Not -Match '<APPNAME>|<VERSION>|<EXE>|<PARAMS>|<FILE>|<ExitCodes>'
         }
     }
@@ -89,7 +93,7 @@ Describe 'New-HeidiSQL.ps1' {
                 Set-Content -Path $OutFile -Value 'fake exe content' -Force
             } -ParameterFilter { $OutFile }
 
-            $expectedDir = Join-Path $ScriptDir 'Heidi SQL\HeidiSQL-12.8'
+            $expectedDir = Join-Path $ScriptDir 'Heidi SQL\HeidiSQL-12.23.0.7453'
 
             try {
                 & $ScriptPath
@@ -137,9 +141,9 @@ Describe 'New-HeidiSQL.ps1' {
             New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
 
             Mock Invoke-RestMethod {
-                $reply = $FakeReply.PSObject.Copy()
-                $reply.assets = @()
-                return $reply
+                return [pscustomobject]@{ tag_name = 'v12.23'; prerelease = $false; draft = $false; assets = @(
+                    [pscustomobject]@{ name = 'HeidiSQL_12.23.0.7453_Setup.exe'; browser_download_url = '' }
+                ) }
             }
             & $ScriptPath -Destination $TestDir
             $script:exitCode = $LASTEXITCODE

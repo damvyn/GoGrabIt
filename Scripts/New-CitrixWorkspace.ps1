@@ -5,7 +5,10 @@ param( [string]$Destination, [switch]$Install )
 # Product information
 $productName = 'Citrix Workspace'
 $vendorName = 'Citrix'
-$productUrl = 'https://downloadplugins.citrix.com/ReceiverUpdates/Prod/catalog_win.xml'
+# Citrix's update catalog of the x64 client. The old catalog_win.xml is months behind, and the winget
+# manifests have listed a version whose installer did not exist (404). Current Release stream only, no LTSR
+$catalogUrl = 'https://downloadplugins.citrix.com/ReceiverUpdates/Prod'
+$productUrl = "$catalogUrl/catalog_win3_x64.xml"
 $installParams = '/silent /noreboot /AutoUpdateCheck=disabled /AutoUpdateStream=LTSR /ALLOWADDSTORE=A EnableCEIP=False /includeSSON'
 $exitCodes = "0, 3010, 40008"
 # ------------------------------------------------------------------------------
@@ -28,7 +31,6 @@ $requestParams = @{
     'UseBasicParsing'=$true
     'DisableKeepAlive'=$true
     'ErrorAction'='Stop'
-    'UserAgent'='CitrixReceiver/19.7.0.15 WinOS/10.0.18362'
 }
 try {
     $response = Invoke-WebRequest @requestParams
@@ -41,19 +43,25 @@ try {
 
 # ------------------------------------------------------------------------------
 # get product version and direct download Url
+# the XML may start with a BOM: everything before the first '<' is dropped
 try {
-    $xml = [xml]$response.Content.TrimStart([char]0xFEFF)
+    $xml = [xml]("$($response.Content)" -replace '^[^<]+', '')
 } catch {
     Write-Host " * Cannot parse response: $($_.Exception.Message)" @fail
     exit 1
 }
-$installer = $xml.SelectNodes("//Installer[contains(ShortDescription, 'Citrix Workspace - Current Release')]") |
-    Select-Object -First 1
-$version = $installer.Version
-$downloadUrl = if ($installer.DownloadURL) { 'https://downloadplugins.citrix.com/ReceiverUpdates/Prod' + $installer.DownloadURL }
+# the highest Current release; sorted as [version] (as text 26.3 is higher than 26.10)
+$installer = $xml.Catalog.CatalogVersion.Installers |
+    Where-Object { $_.name -eq 'WorkspaceAppX64' } |
+    ForEach-Object { $_.Installer } |
+    Where-Object { $_.Stream -eq 'Current' -and $_.Version -match '^\d+(\.\d+)+$' } |
+    Sort-Object { [version]$_.Version } |
+    Select-Object -Last 1
+$version = "$($installer.Version)"
+$downloadUrl = if ($installer.DownloadURL) { $catalogUrl + $installer.DownloadURL }
 
 # validate
-if ($version -match "\d+(\.\d+)+") {
+if ($version -match "^\d+(\.\d+)+$") {
     Write-Host " * Found product version $version"
 } else {
     Write-Host " * Cannot detect product version." @fail
@@ -133,9 +141,11 @@ if ($exited) {
     $exitCode = $process.ExitCode
     if ($exitCode -notin $exitCodes) {
         Write-Host "[FAIL] Error Code: $exitCode" -ForegroundColor Red
-    } else {
-        Write-Host "[OK]" -ForegroundColor 'Green'
+        exit $exitCode
     }
+    Write-Host "[OK] Exit Code: $exitCode" -ForegroundColor 'Green'
+    # Citrix setup has its own success code 40008: report it as 0, keep 3010 (reboot required)
+    if ($exitCode -ne 3010) { $exitCode = 0 }
     exit $exitCode
 }
 

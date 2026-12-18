@@ -2,16 +2,17 @@
 param(
     [string]$Destination,
     [switch]$Install,
-    [Parameter(HelpMessage = 'Release channels to build. 8.0 and 10.0 are LTS, 9.0 is STS. All channels by default')]
-    [ValidateSet('8.0', '9.0', '10.0')]
-    [string[]]$Channel = @('8.0', '9.0', '10.0')
+    # 8.0 (LTS) and 9.0 (STS) support ended on 2026-11-10: built only when asked for
+    [Parameter(HelpMessage = 'Release channels to build. 10.0 is LTS (until 2028-11-14), 11.0 is STS. 10.0 and 11.0 by default')]
+    [ValidateSet('8.0', '9.0', '10.0', '11.0')]
+    [string[]]$Channel = @('10.0', '11.0')
 )
 
 # ------------------------------------------------------------------------------
 # Product information
 $productName = 'Windows Desktop Runtime'
 $vendorName = 'Microsoft'
-$productUrl = 'https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/<CHANNEL>/releases.json'
+$productUrl = 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/<CHANNEL>/releases.json'
 $searchPattern = '-win-x64\.exe$'
 $installParams = '/install /quiet /norestart'
 $exitCodes = "0, 3010"

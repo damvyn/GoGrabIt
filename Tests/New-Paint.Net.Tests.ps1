@@ -37,14 +37,14 @@ Describe 'New-Paint.Net.ps1' {
                 $zipPath = $OutFile
                 $contentPath = Join-Path -Path $TestDir -ChildPath 'zip-content'
                 $null = New-Item -Path $contentPath -ItemType Directory -Force
-                $msiPath = Join-Path -Path $contentPath -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $contentPath -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
                 Compress-Archive -Path $msiPath -DestinationPath $zipPath -Force
             } -ParameterFilter { $OutFile }
 
             Mock Expand-Archive {
                 param($Path, $DestinationPath)
-                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
             }
 
@@ -81,7 +81,7 @@ Describe 'New-Paint.Net.ps1' {
         }
 
         It '$InstallerPath is renewed with full path to msi and file exists' {
-            $expectedFile = Join-Path $TestDir 'dotPND\PaintDotNet-5.0.1\PaintDotNet_5.0.1_winmsi_x64.msi'
+            $expectedFile = Join-Path $TestDir 'dotPND\PaintDotNet-5.0.1\PaintDotNet.x64.msi'
             $expectedFile | Should -Exist
 
             . $ScriptPath -Destination $TestDir
@@ -98,7 +98,8 @@ Describe 'New-Paint.Net.ps1' {
         It 'Install.ps1 contains correct values' {
             $installScript = Join-Path $TestDir 'dotPND\PaintDotNet-5.0.1\Install.ps1'
             $content = Get-Content -Path $installScript -Raw
-            $content | Should -Match ([regex]::Escape('PaintDotNet_5.0.1_winmsi_x64.msi'))
+            $content | Should -Match ([regex]::Escape('/i `"$PSScriptRoot\PaintDotNet.x64.msi`"'))
+            $content | Should -Not -Match '\.zip'
             $content | Should -Match 'ALLUSERS=1'
             $content | Should -Match 'REBOOT=ReallySuppress'
             $content | Should -Match '/qb'
@@ -123,14 +124,14 @@ Describe 'New-Paint.Net.ps1' {
                 param($Uri, $OutFile)
                 $contentPath = Join-Path -Path $TestDir -ChildPath 'zip-content'
                 $null = New-Item -Path $contentPath -ItemType Directory -Force
-                $msiPath = Join-Path -Path $contentPath -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $contentPath -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
                 Compress-Archive -Path $msiPath -DestinationPath $OutFile -Force
             } -ParameterFilter { $OutFile }
 
             Mock Expand-Archive {
                 param($Path, $DestinationPath)
-                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
             }
 
@@ -202,7 +203,7 @@ Describe 'New-Paint.Net.ps1' {
             Mock Invoke-RestMethod { return $FakeReply }
             Mock Invoke-WebRequest {
                 param($Uri, $OutFile)
-                $msiPath = Join-Path -Path $TestDir -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $TestDir -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
                 Compress-Archive -Path $msiPath -DestinationPath $OutFile -Force
             } -ParameterFilter { $OutFile }
@@ -217,6 +218,26 @@ Describe 'New-Paint.Net.ps1' {
         }
     }
 
+    Context 'No msi in the archive' {
+        It 'Return 1 and create no Install.ps1' {
+            $TestDir = Join-Path $TestDrive $((new-guid).guid)
+            Mock Invoke-RestMethod { return $FakeReply }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                Set-Content -Path $OutFile -Value 'fake zip content' -Force
+            } -ParameterFilter { $OutFile }
+            Mock Expand-Archive {
+                param($Path, $DestinationPath)
+                Set-Content -Path (Join-Path $DestinationPath 'readme.txt') -Value 'no installer' -Force
+            }
+
+            & $ScriptPath -Destination $TestDir
+
+            $LASTEXITCODE | Should -Be 1
+            Join-Path $TestDir 'dotPND\PaintDotNet-5.0.1\Install.ps1' | Should -Not -Exist
+        }
+    }
+
     Context 'Cannot create install.ps1' {
         BeforeEach {
             $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
@@ -225,13 +246,13 @@ Describe 'New-Paint.Net.ps1' {
             Mock Invoke-RestMethod { return $FakeReply }
             Mock Invoke-WebRequest {
                 param($Uri, $OutFile)
-                $msiPath = Join-Path -Path $TestDir -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $TestDir -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
                 Compress-Archive -Path $msiPath -DestinationPath $OutFile -Force
             } -ParameterFilter { $OutFile }
             Mock Expand-Archive {
                 param($Path, $DestinationPath)
-                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet_5.0.1_winmsi_x64.msi'
+                $msiPath = Join-Path -Path $DestinationPath -ChildPath 'PaintDotNet.x64.msi'
                 Set-Content -Path $msiPath -Value 'fake msi content' -Force
             }
             Mock Out-File { throw 'Access to the path is denied' }
