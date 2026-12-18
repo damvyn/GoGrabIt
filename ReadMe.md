@@ -48,6 +48,18 @@ It can be combined with **-Destination**. The installation prints its result as 
 > Make sure the execution policy is RemoteSign or less strict
 > You may need to unblock New-Something.ps1 in Properties.
 
+### 🧪 Bulk install test
+[Invoke-BulkInstall.ps1](Invoke-BulkInstall.ps1) runs every `Scripts\New-*.ps1` with **-Install**, one after another, on a test machine. Start it as administrator:
+```powershell
+.\Invoke-BulkInstall.ps1 -Destination D:\BulkTest
+.\Invoke-BulkInstall.ps1 -Include 'New-7Zip.ps1', 'New-3DxWare.ps1' -RebootOnRequest
+```
+ * A transcript, one log per script and the progress (`State.json`) are kept in `<Destination>\_BulkInstall`.
+ * The scheduled task **GoGrabIt Bulk Install** continues the run when the same user logs on after a reboot, and is removed when the run is complete. Turn on auto logon for a run without any user action.
+ * A script that was running when the machine restarted is marked `Rebooted` and is not started again. A script that runs longer than **-TimeoutMinutes** (default 60) is stopped.
+ * Exit codes 0, 3010 and 1641 count as success. With **-RebootOnRequest** the machine is restarted after 3010.
+ * Use **-Restart** to start a new run instead of continuing the last one.
+
 ### 📦 Available scripts
 
 | App Name | Script | Test |
