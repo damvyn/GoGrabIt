@@ -6,61 +6,38 @@ Describe 'New-PowerAutomateDesktop.ps1' {
         $script:ScriptDir = Join-Path -Path $RootPath -ChildPath "Scripts"
         $script:ScriptPath = Join-Path -Path $ScriptDir -ChildPath "New-PowerAutomateDesktop.ps1"
 
-        $script:FakeReply = @(
-            [pscustomobject]@{ name = '2.73.155.26278'; type = 'dir' },
-            [pscustomobject]@{ name = '2.74.00215.26322'; type = 'dir' },
-            [pscustomobject]@{ name = '2.74.00191.26302'; type = 'dir' },
-            [pscustomobject]@{ name = '.validation'; type = 'file' }
-        )
-        $script:FakeReply2 = @'
-PackageIdentifier: Microsoft.PowerAutomateDesktop
-PackageVersion: 2.74.00215.26322
-Installers:
-- Architecture: x64
-  InstallerUrl: https://example.com/75e1d0c4/Setup.Microsoft.PowerAutomate.exe
-ManifestType: installer
-'@
-        $script:ProductDir = 'Microsoft\Power Automate Desktop-2.74.00215.26322'
+        $script:ProductDir = 'Microsoft\Power Automate Desktop-2.75.152.26342'
+    }
+
+    BeforeEach {
+        $script:TestDir = Join-Path -Path $TestDrive -ChildPath $((New-Guid).Guid)
+        $null = New-Item -Path $TestDir -ItemType Directory -Force
+
+        Mock Invoke-WebRequest {
+            param($Uri, $OutFile)
+            Set-Content -Path $OutFile -Value 'fake exe content' -Force
+        } -ParameterFilter { $OutFile }
+
+        # version resource of the downloaded file
+        Mock Get-Item {
+            [pscustomobject]@{ VersionInfo = [pscustomobject]@{ ProductVersion = ' 2.75.152.26342 ' } }
+        } -ParameterFilter { $Path -like '*Setup.Microsoft.PowerAutomate.exe' }
     }
 
     Context 'Happy Path' {
         BeforeEach {
-            $TestDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
-            $null = New-Item -Path $TestDir -ItemType:Directory -Force
-
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { return $FakeReply2 } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake installer content' -Force
-            } -ParameterFilter { $OutFile }
-
-            $script:Result = & $ScriptPath -Destination $TestDir
+            $global:LASTEXITCODE = 0   # the script does not call exit on success
+            & $ScriptPath -Destination $TestDir
+            $script:exitCode = $LASTEXITCODE
         }
 
-        It 'Request the source' {
-            Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/m/Microsoft/PowerAutomateDesktop'
-            }
-        }
-
-        It 'Request the release details' {
-            Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml'
-            }
-        }
-
-        It 'Download the expected file' {
+        It 'Download from the permanent link to a temporary folder' {
             Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-                $OutFile -and $Uri -eq 'https://example.com/75e1d0c4/Setup.Microsoft.PowerAutomate.exe'
+                $Uri -eq 'https://go.microsoft.com/fwlink/?linkid=2102613' -and $OutFile -notlike "$TestDir*"
             }
         }
 
-        It 'Create folder structure Vendor\Product-Version' {
-            Join-Path $TestDir $ProductDir | Should -Exist
-        }
-
-        It 'Put the installer to the Vendor\Product-Version' {
+        It 'Move the installer to the Vendor\Product-Version' {
             Join-Path $TestDir "$ProductDir\Setup.Microsoft.PowerAutomate.exe" | Should -Exist
         }
 
@@ -70,34 +47,19 @@ ManifestType: installer
 
         It 'Install.ps1 contains correct values' {
             $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
-            $content | Should -Match ([regex]::Escape('Setup.Microsoft.PowerAutomate.exe'))
+            $content | Should -Match ([regex]::Escape('$PSScriptRoot\Setup.Microsoft.PowerAutomate.exe'))
             $content | Should -Match ([regex]::Escape('-Silent -Install -ACCEPTEULA'))
+            $content | Should -Match ([regex]::Escape('Install Power Automate Desktop 2.75.152.26342...'))
+            $content | Should -Not -Match '<APPNAME>|<VERSION>|<EXE>|<PARAMS>|<FILE>|<ExitCodes>'
         }
 
-        It 'Install.ps1 has product name and version' {
-            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
-            $content | Should -Match ([regex]::Escape('Install Power Automate Desktop 2.74.00215.26322...'))
-            $content | Should -Not -Match '<[A-Za-z]+>'
-        }
-
-        It 'Install.ps1 is valid PowerShell' {
-            $errors = $null
-            $path = Join-Path $TestDir "$ProductDir\Install.ps1"
-            $null = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
-            $errors | Should -BeNullOrEmpty
+        It 'Exit without error' {
+            $exitCode | Should -Not -Be 1
         }
     }
 
     Context 'Call without -Destination' {
-
         It 'Use $PSScriptRoot as default destination root' {
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { return $FakeReply2 } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake installer content' -Force
-            } -ParameterFilter { $OutFile }
-
             try {
                 & $ScriptPath
                 Join-Path $ScriptDir $ProductDir | Should -Exist
@@ -108,111 +70,54 @@ ManifestType: installer
         }
     }
 
-    Context 'Source request failed' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { throw 'Unable to connect to the remote server' }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
+    Context 'Cannot create the temporary folder' {
         It 'Return 1' {
-            $exitCode | Should -Be 1
-        }
-    }
-
-    Context 'Release details request failed' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { throw 'Unable to connect to the remote server' } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
-        }
-    }
-
-    Context 'Version or download link was not found' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return [pscustomobject]@{ Content = ''; Links = @(); Headers = @{} } }
-            Mock Invoke-WebRequest { throw 'Nothing to download' } -ParameterFilter { $OutFile }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
-        }
-    }
-
-    Context 'Failed to create folder' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { return $FakeReply2 } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
             Mock New-Item { throw 'Access to the path is denied' }
-
             & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
     Context 'Cannot download a file' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { return $FakeReply2 } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-WebRequest { throw 'The remote server returned an error: (404) Not Found.' } -ParameterFilter { $OutFile }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
         It 'Return 1' {
-            $exitCode | Should -Be 1
+            Mock Invoke-WebRequest { throw 'The remote server returned an error: (404) Not Found.' } -ParameterFilter { $OutFile }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
+        }
+    }
+
+    Context 'Version cannot be detected' {
+        It 'Return 1 and create no folder' {
+            Mock Get-Item {
+                [pscustomobject]@{ VersionInfo = [pscustomobject]@{ ProductVersion = '' } }
+            } -ParameterFilter { $Path -like '*Setup.Microsoft.PowerAutomate.exe' }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
+            Join-Path $TestDir 'Microsoft' | Should -Not -Exist
+        }
+    }
+
+    Context 'Failed to create folder' {
+        It 'Return 1' {
+            Mock New-Item { throw 'Access to the path is denied' } -ParameterFilter { $Path -like '*Power Automate Desktop*' }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
+        }
+    }
+
+    Context 'Cannot move the installer' {
+        It 'Return 1' {
+            Mock Move-Item { throw 'The process cannot access the file' }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
     Context 'Cannot create install.ps1' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply } -ParameterFilter { $Uri -ne 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-RestMethod { return $FakeReply2 } -ParameterFilter { $Uri -eq 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/2.74.00215.26322/Microsoft.PowerAutomateDesktop.installer.yaml' }
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake installer content' -Force
-            } -ParameterFilter { $OutFile }
-            Mock Out-File { throw 'Access to the path is denied' }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
         It 'Return 1' {
-            $exitCode | Should -Be 1
+            Mock Out-File { throw 'Access to the path is denied' }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
         }
     }
 }

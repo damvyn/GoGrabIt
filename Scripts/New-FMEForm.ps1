@@ -122,9 +122,11 @@ try {
 
 if ($exitCode -notin $exitCodes) {
     Write-Host "[FAIL] Error Code: $exitCode" -ForegroundColor Red
-} else {
-    Write-Host "[OK]" -ForegroundColor 'Green'
+    exit $exitCode
 }
+Write-Host "[OK] Exit Code: $exitCode" -ForegroundColor 'Green'
+# FME setup has its own success codes (e.g. 4010): report them as 0, keep 3010 (reboot required)
+if ($exitCode -ne 3010) { $exitCode = 0 }
 exit $exitCode
 '@
 

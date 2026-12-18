@@ -73,6 +73,36 @@ Describe 'New-FMEForm.ps1' {
         }
     }
 
+    Context 'Install.ps1 exit codes' {
+        BeforeAll {
+            $script:InstallDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
+            Mock Invoke-WebRequest { return $FakeReply } -ParameterFilter { -not $OutFile }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                Set-Content -Path $OutFile -Value 'fake installer content' -Force
+            } -ParameterFilter { $OutFile }
+            & $ScriptPath -Destination $InstallDir
+            # the generated script without '#Requires -RunAsAdministrator', so it runs in a normal session
+            $script:RunPath = Join-Path -Path $InstallDir -ChildPath 'Run-Install.ps1'
+            (Get-Content -Path (Join-Path $InstallDir "$ProductDir\Install.ps1") -Raw) -replace '(?m)^#Requires -RunAsAdministrator\r?\n', '' |
+                Set-Content -Path $RunPath
+        }
+
+        It 'Installer exit code <Code> gives exit code <Expected>' -ForEach @(
+            @{ Code = 0; Expected = 0 },
+            @{ Code = 4010; Expected = 0 },
+            @{ Code = 1000; Expected = 0 },
+            @{ Code = 2638; Expected = 0 },
+            @{ Code = 3010; Expected = 3010 },
+            @{ Code = 1603; Expected = 1603 }
+        ) {
+            $script:FakeCode = $Code
+            Mock Start-Process { [pscustomobject]@{ ExitCode = $FakeCode } }
+            & $RunPath
+            $LASTEXITCODE | Should -Be $Expected
+        }
+    }
+
     Context 'Call without -Destination' {
 
         It 'Use $PSScriptRoot as default destination root' {

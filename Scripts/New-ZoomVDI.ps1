@@ -5,9 +5,11 @@ param( [string]$Destination, [switch]$Install )
 # Product information
 $productName = 'Zoom Client for VDI'
 $vendorName = 'Zoom'
-# the vendor does not publish the version of the file, so it is taken from the winget manifests
-$productUrl = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/z/Zoom/Zoom/VDI'
-$manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/z/Zoom/Zoom/VDI/{0}/Zoom.Zoom.VDI.installer.yaml'
+# Zoom's update service: the answer is binary (protobuf), the version is in it as text, e.g. Real-version=7.2.10.27220;
+# The header ZM-DINFO=vdiInfo asks for the VDI client, without it the service answers for the regular client
+$productUrl = 'https://zoom.us/releasenotes'
+$searchPattern = 'Real-version=(\d+(?:\.\d+)+)'
+$downloadTemplate = 'https://zoom.us/download/vdi/{0}/ZoomInstallerVDI.msi?archType=x64'   # without archType: 403
 $fileName = 'ZoomInstallerVDI.msi'
 $installParams = '/i `"$PSScriptRoot\<FILE>`" ZoomAutoUpdate=false ADDLOCAL=ALL ALLUSERS=1 REBOOT=ReallySuppress /qn'
 $exitCodes = "0, 3010"
@@ -28,12 +30,17 @@ Write-Host "Build installation for $vendorName $productName :" -ForegroundColor 
 $ProgressPreference = 'SilentlyContinue'
 $requestParams = @{
     'Uri'=$productUrl
+    'Method'='Post'
+    'Headers'=@{ 'ZM-DINFO' = 'vdiInfo' }
+    'Body'='os=win7&type=manual&upgrade64Bit=1'
+    'ContentType'='application/x-www-form-urlencoded'
+    'UserAgent'='Mozilla/5.0 (ZOOM.Win 10.0 x64)'
     'UseBasicParsing'=$true
     'DisableKeepAlive'=$true
     'ErrorAction'='Stop'
 }
 try {
-    $response = Invoke-RestMethod @requestParams
+    $response = Invoke-WebRequest @requestParams
 } catch {
     Write-Host " * $($_.Exception.Message)" @fail
     exit 1
@@ -43,22 +50,13 @@ try {
 
 # ------------------------------------------------------------------------------
 # get product version and direct download Url
-# the folder names are the versions, the manifest of the highest one has the download Url
-$version = $response |
-    Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } |
-    Sort-Object { [version]$_.name } |
-    Select-Object -Last 1 -ExpandProperty name
-$downloadUrl = $null
-if ($version) {
-    $requestParams.Uri = $manifestUrl -f $version
-    try {
-        $response = Invoke-RestMethod @requestParams
-    } catch {
-        Write-Host " * $($_.Exception.Message)" @fail
-        exit 1
-    }
-    $downloadUrl = [regex]::Match("$response", 'InstallerUrl:\s*(https://\S+)').Groups[1].Value
-}
+$text = if ($response.RawContentStream) { [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) }
+else { "$($response.Content)" }
+$version = [regex]::Match($text, $searchPattern).Groups[1].Value
+$downloadUrl = if ($version) { $downloadTemplate -f $version }
+
+# restore request parameters for the download
+foreach ($key in 'Method', 'Headers', 'Body', 'ContentType', 'UserAgent') { $requestParams.Remove($key) }
 
 # validate
 if ($version -match "^\d+(\.\d+)+$") {

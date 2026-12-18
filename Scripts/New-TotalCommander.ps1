@@ -40,9 +40,22 @@ try {
 
 # ------------------------------------------------------------------------------
 # get product version and validate
-$record = $response | Select-Object -First 1 -ExpandProperty Strings
-$version = if ($record) { $record.Split(';')[0].Split('.')[1..2] -join '.' }
-if ($version -match "\d+(\.\d+)+") {
+# TXT record: <platform>.<major>.<minor>.<patch>;...
+#   10.11.58.1 = version 11.58.1, file tcmd115801x64.exe
+#   10.11.58.0 = version 11.58,   file tcmd1158x64.exe
+$record = "$($response | Select-Object -First 1 -ExpandProperty Strings)"
+$version = $null
+if ($record -match '^\d+\.(\d+)\.(\d+)(?:\.(\d+))?(;|$)') {
+    $minor = '{0:00}' -f [int]$Matches[2]
+    $patch = [int]$Matches[3]
+    $version = "$($Matches[1]).$minor"
+    $fileVersion = "$($Matches[1])$minor"
+    if ($patch -gt 0) {
+        $version += ".$patch"
+        $fileVersion += '{0:00}' -f $patch
+    }
+}
+if ($version -match "^\d+(\.\d+)+$") {
     Write-Host " * Found product version $version"
 } else {
     Write-Host " * Cannot detect product version." @fail
@@ -50,11 +63,8 @@ if ($version -match "\d+(\.\d+)+") {
 }
 
 # get direct download Url and validate
-$downloadUrl = "https://totalcommander.ch/$($version.Replace('.', ''))/tcmd$($version.Replace('.', ''))x64.exe"
-if ([string]::IsNullOrEmpty($downloadUrl)) {
-    Write-Host " * Download link was not detected" @fail
-    exit 1
-} else { Write-Host " * Found download link $downloadUrl" }
+$downloadUrl = "https://totalcommander.ch/$fileVersion/tcmd${fileVersion}x64.exe"
+Write-Host " * Found download link $downloadUrl"
 # ------------------------------------------------------------------------------
 
 

@@ -5,9 +5,10 @@ param( [string]$Destination, [switch]$Install )
 # Product information
 $productName = 'Power Automate Desktop'
 $vendorName = 'Microsoft'
-# the vendor does not publish the version of the file, so it is taken from the winget manifests
-$productUrl = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/m/Microsoft/PowerAutomateDesktop'
-$manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/PowerAutomateDesktop/{0}/Microsoft.PowerAutomateDesktop.installer.yaml'
+# Microsoft's permanent link, it redirects to a link without the version. The version is only inside
+# the file (about 500 MB), so the installer is downloaded to a temporary folder first and moved afterwards
+$productUrl = 'https://go.microsoft.com/fwlink/?linkid=2102613'
+$fileName = 'Setup.Microsoft.PowerAutomate.exe'
 $installParams = '-Silent -Install -ACCEPTEULA'
 $exitCodes = "0, 3010"
 # ------------------------------------------------------------------------------
@@ -22,85 +23,72 @@ $fail = @{'ForegroundColor' = 'Red'}
 
 
 # ------------------------------------------------------------------------------
-# get data from source
+# download installer to a temporary folder: the version is only inside the file
 Write-Host "Build installation for $vendorName $productName :" -ForegroundColor Yellow
 $ProgressPreference = 'SilentlyContinue'
+$tempDir = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ([guid]::NewGuid().Guid)
+$tempPath = Join-Path -Path $tempDir -ChildPath $fileName
+try {
+    $null = New-Item -Path $tempDir -ItemType Directory -Force
+} catch {
+    Write-Host " * $($_.Exception.Message)" @fail
+    exit 1
+}
 $requestParams = @{
     'Uri'=$productUrl
+    'OutFile'=$tempPath
     'UseBasicParsing'=$true
     'DisableKeepAlive'=$true
     'ErrorAction'='Stop'
 }
 try {
-    $response = Invoke-RestMethod @requestParams
+    Write-Host " * Download '$fileName' from '$productUrl'"
+    $null = Invoke-WebRequest @requestParams
 } catch {
     Write-Host " * $($_.Exception.Message)" @fail
+    Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     exit 1
 }
 # ------------------------------------------------------------------------------
 
 
 # ------------------------------------------------------------------------------
-# get product version and direct download Url
-# the folder names are the versions, the manifest of the highest one has the download Url
-$version = $response |
-    Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(\.\d+)+$' } |
-    Sort-Object { [version]$_.name } |
-    Select-Object -Last 1 -ExpandProperty name
-$downloadUrl = $null
-if ($version) {
-    $requestParams.Uri = $manifestUrl -f $version
-    try {
-        $response = Invoke-RestMethod @requestParams
-    } catch {
-        Write-Host " * $($_.Exception.Message)" @fail
-        exit 1
-    }
-    $downloadUrl = [regex]::Match("$response", 'InstallerUrl:\s*(https://\S+)').Groups[1].Value
+# get product version from the file and validate
+try {
+    $info = (Get-Item -Path $tempPath -ErrorAction Stop).VersionInfo
+} catch {
+    Write-Host " * $($_.Exception.Message)" @fail
+    Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+    exit 1
 }
-
-# validate
+$version = "$($info.ProductVersion)".Trim()
 if ($version -match "^\d+(\.\d+)+$") {
     Write-Host " * Found product version $version"
 } else {
     Write-Host " * Cannot detect product version." @fail
+    Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     exit 1
 }
-if ([string]::IsNullOrEmpty($downloadUrl)) {
-    Write-Host " * Download link was not detected" @fail
-    exit 1
-} else { Write-Host " * Found download link $downloadUrl" }
 # ------------------------------------------------------------------------------
 
 
 # ------------------------------------------------------------------------------
 # Define variables to build path like Root\Vendor\AppName-Version
-$fileName = Split-Path -Path $downloadUrl -Leaf
 $vendorDir = Join-Path -Path $rootPath -ChildPath $vendorName
 $installerDir = Join-Path -Path $vendorDir -ChildPath "$productName-$version"
 $installerPath = Join-Path -Path $installerDir -ChildPath $fileName
 
-# Create folder Structure
+# Create folder Structure and move the installer into it
 try {
     Write-Host " * Create folder '$installerDir'"
     $null = New-Item -Path $installerDir -ItemType Directory -Force
+    Write-Host " * Move '$fileName' to '$installerDir'"
+    Move-Item -Path $tempPath -Destination $installerPath -Force -ErrorAction Stop
 } catch {
     Write-Host " * $($_.Exception.Message)" @fail
     exit 1
-}
-# ------------------------------------------------------------------------------
-
-
-# ------------------------------------------------------------------------------
-# Download installer
-$requestParams.Uri = $downloadUrl
-$requestParams.OutFile = $installerPath
-try {
-    Write-Host " * Download '$fileName' to '$installerDir'"
-    $null = Invoke-WebRequest @requestParams
-} catch {
-    Write-Host " * $($_.Exception.Message)" @fail
-    exit 1
+} finally {
+    Remove-Item -Path $tempDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 # ------------------------------------------------------------------------------
 

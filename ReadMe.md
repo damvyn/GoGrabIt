@@ -52,7 +52,7 @@ It can be combined with **-Destination**. The installation prints its result as 
 [Invoke-BulkInstall.ps1](Invoke-BulkInstall.ps1) runs every `Scripts\New-*.ps1` with **-Install**, one after another, on a test machine. Start it as administrator:
 ```powershell
 .\Invoke-BulkInstall.ps1 -Destination D:\BulkTest
-.\Invoke-BulkInstall.ps1 -Include 'New-7Zip.ps1', 'New-3DxWare.ps1' -RebootOnRequest
+.\Invoke-BulkInstall.ps1 -Include 'New-7Zip.ps1', 'New-VcRedist.ps1' -RebootOnRequest
 ```
  * A transcript, one log per script and the progress (`State.json`) are kept in `<Destination>\_BulkInstall`.
  * The scheduled task **GoGrabIt Bulk Install** continues the run when the same user logs on after a reboot, and is removed when the run is complete. Turn on auto logon for a run without any user action.
@@ -64,7 +64,6 @@ It can be combined with **-Destination**. The installation prints its result as 
 
 | App Name | Script | Test |
 |----------|--------|------|
-| 3Dconnexion 3DxWare | [New-3DxWare.ps1](Scripts/New-3DxWare.ps1) | [New-3DxWare.Tests.ps1](Tests/New-3DxWare.Tests.ps1) |
 | 7-Zip | [New-7Zip.ps1](Scripts/New-7Zip.ps1) | [New-7Zip.Tests.ps1](Tests/New-7Zip.Tests.ps1) |
 | Adobe Reader | [New-AdobeReader.ps1](Scripts/New-AdobeReader.ps1) | [New-AdobeReader.Tests.ps1](Tests/New-AdobeReader.Tests.ps1) |
 | Agisoft De-Lighter | [New-DeLighter.ps1](Scripts/New-DeLighter.ps1) | [New-DeLighter.Tests.ps1](Tests/New-DeLighter.Tests.ps1) |
@@ -79,6 +78,7 @@ It can be combined with **-Destination**. The installation prints its result as 
 | Azure Storage Explorer | [New-AzureStorageExplorer.ps1](Scripts/New-AzureStorageExplorer.ps1) | [New-AzureStorageExplorer.Tests.ps1](Tests/New-AzureStorageExplorer.Tests.ps1) |
 | Beyond Compare | [New-BeyondCompare.ps1](Scripts/New-BeyondCompare.ps1) | [New-BeyondCompare.Tests.ps1](Tests/New-BeyondCompare.Tests.ps1) |
 | Bluebeam Revu 21 | [New-BluebeamRevu.ps1](Scripts/New-BluebeamRevu.ps1) | [New-BluebeamRevu.Tests.ps1](Tests/New-BluebeamRevu.Tests.ps1) |
+| Bulk Rename Utility | [New-BulkRenameUtility.ps1](Scripts/New-BulkRenameUtility.ps1) | [New-BulkRenameUtility.Tests.ps1](Tests/New-BulkRenameUtility.Tests.ps1) |
 | Chrome | [New-Chrome.ps1](Scripts/New-Chrome.ps1) | [New-Chrome.Tests.ps1](Tests/New-Chrome.Tests.ps1) |
 | Chrome 32-bit | [New-Chrome32bit.ps1](Scripts/New-Chrome32bit.ps1) | [New-Chrome32bit.Tests.ps1](Tests/New-Chrome32bit.Tests.ps1) |
 | Cisco Webex | [New-CiscoWebex.ps1](Scripts/New-CiscoWebex.ps1) | [New-CiscoWebex.Tests.ps1](Tests/New-CiscoWebex.Tests.ps1) |
@@ -156,8 +156,10 @@ It can be combined with **-Destination**. The installation prints its result as 
 | Royal TS | [New-RoyalTS.ps1](Scripts/New-RoyalTS.ps1) | [New-RoyalTS.Tests.ps1](Tests/New-RoyalTS.Tests.ps1) |
 | RStudio Desktop | [New-RStudio.ps1](Scripts/New-RStudio.ps1) | [New-RStudio.Tests.ps1](Tests/New-RStudio.Tests.ps1) |
 | ShareX | [New-ShareX.ps1](Scripts/New-ShareX.ps1) | [New-ShareX.Tests.ps1](Tests/New-ShareX.Tests.ps1) |
+| Snowflake ODBC Driver | [New-SnowflakeODBCDriver.ps1](Scripts/New-SnowflakeODBCDriver.ps1) | [New-SnowflakeODBCDriver.Tests.ps1](Tests/New-SnowflakeODBCDriver.Tests.ps1) |
 | Sourcetree | [New-SourceTree.ps1](Scripts/New-SourceTree.ps1) | [New-SourceTree.Tests.ps1](Tests/New-SourceTree.Tests.ps1) |
 | Spyder | [New-Spyder.ps1](Scripts/New-Spyder.ps1) | [New-Spyder.Tests.ps1](Tests/New-Spyder.Tests.ps1) |
+| SQLite ODBC Driver | [New-SQLiteODBCDriver.ps1](Scripts/New-SQLiteODBCDriver.ps1) | [New-SQLiteODBCDriver.Tests.ps1](Tests/New-SQLiteODBCDriver.Tests.ps1) |
 | Strawberry Perl | [New-StrawberryPerl.ps1](Scripts/New-StrawberryPerl.ps1) | [New-StrawberryPerl.Tests.ps1](Tests/New-StrawberryPerl.Tests.ps1) |
 | SuperPuTTY | [New-SuperPuTTY.ps1](Scripts/New-SuperPuTTY.ps1) | [New-SuperPuTTY.Tests.ps1](Tests/New-SuperPuTTY.Tests.ps1) |
 | TeamViewer | [New-TeamViewer.ps1](Scripts/New-TeamViewer.ps1) | [New-TeamViewer.Tests.ps1](Tests/New-TeamViewer.Tests.ps1) |
@@ -187,5 +189,6 @@ It can be combined with **-Destination**. The installation prints its result as 
 | WinSCP | [New-WinSCP.ps1](Scripts/New-WinSCP.ps1) | [New-WinSCP.Tests.ps1](Tests/New-WinSCP.Tests.ps1) |
 | Wireshark | [New-Wireshark.ps1](Scripts/New-Wireshark.ps1) | [New-Wireshark.Tests.ps1](Tests/New-Wireshark.Tests.ps1) |
 | Zoom Client for VDI | [New-ZoomVDI.ps1](Scripts/New-ZoomVDI.ps1) | [New-ZoomVDI.Tests.ps1](Tests/New-ZoomVDI.Tests.ps1) |
+| Zoom Workplace | [New-Zoom.ps1](Scripts/New-Zoom.ps1) | [New-Zoom.Tests.ps1](Tests/New-Zoom.Tests.ps1) |
 
 Apps that are not covered yet, and why, are listed in [ToDo.md](ToDo.md). Scripts that cannot install silently are kept in the [Problems](Problems) folder.

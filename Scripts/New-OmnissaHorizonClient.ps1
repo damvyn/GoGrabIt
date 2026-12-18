@@ -5,7 +5,8 @@ param( [string]$Destination, [switch]$Install )
 # Product information
 $productName = 'Horizon Client'
 $vendorName = 'Omnissa'
-$productUrl = 'https://customerconnect.omnissa.com/channel/public/api/v1.0/products/getRelatedDLGList?locale=en_US&category=desktop_end_user_computing&product=omnissa_horizon_clients&version=8&dlgType=PRODUCT_BINARY'
+# the product moved to the category virtual_desktop_and_apps; desktop_end_user_computing stays at release 2506
+$productUrl = 'https://customerconnect.omnissa.com/channel/public/api/v1.0/products/getRelatedDLGList?locale=en_US&category=virtual_desktop_and_apps&product=omnissa_horizon_clients&version=8&dlgType=PRODUCT_BINARY'
 $detailsUrl = 'https://customerconnect.omnissa.com/channel/public/api/v1.0/dlg/details?locale=en_US&downloadGroup={0}&productId={1}&rPId={2}'
 $searchPattern = 'Horizon-Client-\d+-(\d+(?:\.\d+)+)-\d+\.exe$'
 $installParams = '/silent /norestart AUTO_UPDATE_ENABLED=0'

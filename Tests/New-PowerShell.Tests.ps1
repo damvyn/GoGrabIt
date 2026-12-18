@@ -6,37 +6,39 @@ Describe 'New-PowerShell.ps1' {
         $script:ScriptDir = Join-Path -Path $RootPath -ChildPath "Scripts"
         $script:ScriptPath = Join-Path -Path $ScriptDir -ChildPath "New-PowerShell.ps1"
 
+        # no msi assets since 7.7.0; zip packages must not be picked
         $script:FakeReply = [pscustomobject]@{
-            tag_name = 'v7.4.6'
+            tag_name = 'v7.7.1'
             assets = @(
                 [pscustomobject]@{
-                    name = 'PowerShell-7.4.6-win-x64.msi'
-                    browser_download_url = 'https://example.com/download/PowerShell-7.4.6-win-x64.msi'
+                    name = 'PowerShell-7.7.1-win-x64.zip'
+                    browser_download_url = 'https://example.com/download/PowerShell-7.7.1-win-x64.zip'
                 },
                 [pscustomobject]@{
-                    name = 'PowerShell-7.4.6-win-x86.msi'
-                    browser_download_url = 'https://example.com/download/PowerShell-7.4.6-win-x86.msi'
+                    name = 'PowerShell-7.7.1.msixbundle'
+                    browser_download_url = 'https://example.com/download/PowerShell-7.7.1.msixbundle'
                 },
                 [pscustomobject]@{
-                    name = 'PowerShell-7.4.6-win-arm64.msi'
-                    browser_download_url = 'https://example.com/download/PowerShell-7.4.6-win-arm64.msi'
+                    name = 'PowerShell-7.7.1-win-arm64.zip'
+                    browser_download_url = 'https://example.com/download/PowerShell-7.7.1-win-arm64.zip'
                 }
             )
         }
+        $script:ProductDir = 'Microsoft\PowerShell-7.7.1'
+    }
+
+    BeforeEach {
+        $script:TestDir = Join-Path -Path $TestDrive -ChildPath $((New-Guid).Guid)
+
+        Mock Invoke-WebRequest {
+            param($Uri, $OutFile)
+            Set-Content -Path $OutFile -Value 'fake msixbundle content' -Force
+        } -ParameterFilter { $OutFile }
     }
 
     Context 'Happy Path' {
         BeforeEach {
-            $TestDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
-            $null = New-Item -Path $TestDir -ItemType:Directory -Force
-
             Mock Invoke-RestMethod { return $FakeReply }
-
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake msi content' -Force
-            } -ParameterFilter { $OutFile }
-
             & $ScriptPath -Destination $TestDir
         }
 
@@ -46,59 +48,43 @@ Describe 'New-PowerShell.ps1' {
             }
         }
 
-        It 'Search pattern \.*win-x64.msi select correct asset' {
+        It 'Download the msixbundle of the release' {
             Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-                $Uri -eq 'https://example.com/download/PowerShell-7.4.6-win-x64.msi'
+                $OutFile -and $Uri -eq 'https://example.com/download/PowerShell-7.7.1.msixbundle'
             }
         }
 
-        It 'Create folder structure Vendor\Product-Version' {
-            $expectedDir = Join-Path $TestDir 'Microsoft\PowerShell-7.4.6'
-            $expectedDir | Should -Exist
+        It 'Put the msixbundle to the Vendor\Product-Version' {
+            Join-Path $TestDir "$ProductDir\PowerShell-7.7.1.msixbundle" | Should -Exist
         }
 
-        It 'Download msi to the Vendor\Product-Version' {
-            $expectedFile = Join-Path $TestDir 'Microsoft\PowerShell-7.4.6\PowerShell-7.4.6-win-x64.msi'
-            $expectedFile | Should -Exist
+        It 'Create no dependency folder' {
+            @(Get-ChildItem -Path (Join-Path $TestDir $ProductDir) -Directory).Count | Should -Be 0
         }
 
-        It 'Create Install.ps1 script' {
-            $expectedInstallScript = Join-Path $TestDir 'Microsoft\PowerShell-7.4.6\Install.ps1'
-            $expectedInstallScript | Should -Exist
-        }
-
-        It 'Install.ps1 contains correct values' {
-            $installScript = Join-Path $TestDir 'Microsoft\PowerShell-7.4.6\Install.ps1'
-            $content = Get-Content -Path $installScript -Raw
-            $content | Should -Match ([regex]::Escape('PowerShell-7.4.6-win-x64.msi'))
-            $content | Should -Match 'ALLUSERS=1'
-            $content | Should -Match 'REBOOT=ReallySuppress'
-            $content | Should -Match '/qb'
-            $content | Should -Match ([regex]::Escape('0, 3010'))
+        It 'Install.ps1 provisions the msixbundle' {
+            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
+            $content | Should -Match ([regex]::Escape("`$packageFile = 'PowerShell-7.7.1.msixbundle'"))
+            $content | Should -Match ([regex]::Escape("`$dependencyDir = ''"))
+            $content | Should -Match ([regex]::Escape("`$dependencyFilter = ''"))
+            $content | Should -Match 'Add-AppxProvisionedPackage'
+            $content | Should -Not -Match 'msiexec'
         }
 
         It 'Install.ps1 has product name and version' {
-            $installScript = Join-Path $TestDir 'Microsoft\PowerShell-7.4.6\Install.ps1'
-            $content = Get-Content -Path $installScript -Raw
-            $content | Should -Match ([regex]::Escape('Install PowerShell 7.4.6...'))
-            $content | Should -Not -Match '<APPNAME>|<VERSION>|<EXE>|<PARAMS>|<FILE>|<ExitCodes>'
+            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
+            $content | Should -Match ([regex]::Escape("`$appName = 'PowerShell'"))
+            $content | Should -Match ([regex]::Escape("`$appVersion = '7.7.1'"))
+            $content | Should -Not -Match '<APPNAME>|<VERSION>|<FILE>|<DEPDIR>|<DEPFILTER>'
         }
     }
 
     Context 'Call without -Destination' {
-
         It 'Use $PSScriptRoot as default destination root' {
             Mock Invoke-RestMethod { return $FakeReply }
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake msi content' -Force
-            } -ParameterFilter { $OutFile }
-
-            $expectedDir = Join-Path $ScriptDir 'Microsoft\PowerShell-7.4.6'
-
             try {
                 & $ScriptPath
-                $expectedDir | Should -Exist
+                Join-Path $ScriptDir "$ProductDir\PowerShell-7.7.1.msixbundle" | Should -Exist
             }
             finally {
                 Remove-Item -Path (Join-Path $ScriptDir 'Microsoft') -Recurse -Force -ErrorAction SilentlyContinue
@@ -107,114 +93,60 @@ Describe 'New-PowerShell.ps1' {
     }
 
     Context 'GitHub API failed' {
-        BeforeEach {
-            $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
+        It 'Return 1' {
             Mock Invoke-RestMethod { throw 'Unable to connect to the remote server' }
             & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
     Context 'Cannot detect product version' {
-        BeforeEach {
-            $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            $badVersionReply = [pscustomobject]@{
-                tag_name = 'latest'
-                assets   = $FakeReply.assets
-            }
-            Mock Invoke-RestMethod { return $badVersionReply }
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
         It 'Return 1' {
-            $exitCode | Should -Be 1
+            Mock Invoke-RestMethod { return [pscustomobject]@{ tag_name = 'latest'; assets = $FakeReply.assets } }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
-    Context 'Download link was not detected' {
-        BeforeEach {
-            $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            $noMatchReply = [pscustomobject]@{
-                tag_name = 'v7.4.6'
-                assets   = @(
-                    [pscustomobject]@{
-                        name = 'powershell-7.4.6-linux-x64.tar.gz'
-                        browser_download_url = 'https://example.com/download/powershell-7.4.6-linux-x64.tar.gz'
-                    }
-                )
+    Context 'Release has no msixbundle' {
+        It 'Return 1 without download' {
+            # e.g. a bundle of another version only
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'v7.7.2'
+                    assets = @([pscustomobject]@{ name = 'PowerShell-7.7.1.msixbundle'; browser_download_url = 'https://example.com/old.msixbundle' })
+                }
             }
-            Mock Invoke-RestMethod { return $noMatchReply }
             & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
+            $LASTEXITCODE | Should -Be 1
+            Should -Invoke Invoke-WebRequest -Times 0 -ParameterFilter { $OutFile }
         }
     }
 
     Context 'Failed to create folder' {
-        BeforeEach {
-            $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
+        It 'Return 1' {
             Mock Invoke-RestMethod { return $FakeReply }
             Mock New-Item { throw 'Access to the path is denied' }
             & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
-        It 'Return 1' {
-            $exitCode | Should -Be 1
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
     Context 'Cannot download a file' {
-        BeforeEach {
-            $TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply }
-            Mock Invoke-WebRequest { throw 'The remote server returned an error: (404) Not Found.' }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
         It 'Return 1' {
-            $exitCode | Should -Be 1
+            Mock Invoke-RestMethod { return $FakeReply }
+            Mock Invoke-WebRequest { throw 'The remote server returned an error: (404) Not Found.' } -ParameterFilter { $OutFile }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
         }
     }
 
     Context 'Cannot create install.ps1' {
-        BeforeEach {
-            $script:TestDir = Join-Path $TestDrive $((new-guid).guid)
-            New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
-
-            Mock Invoke-RestMethod { return $FakeReply }
-            Mock Invoke-WebRequest {
-                param($Uri, $OutFile)
-                Set-Content -Path $OutFile -Value 'fake msi content' -Force
-            } -ParameterFilter { $OutFile }
-            Mock Out-File { throw 'Access to the path is denied' }
-
-            & $ScriptPath -Destination $TestDir
-            $script:exitCode = $LASTEXITCODE
-        }
-
         It 'Return 1' {
-            $exitCode | Should -Be 1
+            Mock Invoke-RestMethod { return $FakeReply }
+            Mock Out-File { throw 'Access to the path is denied' }
+            & $ScriptPath -Destination $TestDir
+            $LASTEXITCODE | Should -Be 1
         }
     }
 }

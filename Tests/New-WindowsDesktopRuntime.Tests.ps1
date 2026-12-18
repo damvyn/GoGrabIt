@@ -6,7 +6,7 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
         $script:ScriptDir = Join-Path -Path $RootPath -ChildPath "Scripts"
         $script:ScriptPath = Join-Path -Path $ScriptDir -ChildPath "New-WindowsDesktopRuntime.ps1"
 
-        $script:Versions = @{ '8.0' = '8.0.33'; '9.0' = '9.0.12'; '10.0' = '10.0.2' }
+        $script:Versions = @{ '8.0' = '8.0.33'; '9.0' = '9.0.12'; '10.0' = '10.0.2'; '11.0' = '11.0.1' }
         $script:Replies = @{}
         foreach ($channel in $Versions.Keys) {
             $ver = $Versions[$channel]
@@ -34,7 +34,7 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
         }
     }
 
-    Context 'Happy Path - all channels by default' {
+    Context 'Happy Path - default channels' {
         BeforeEach {
             $TestDir = Join-Path -Path $TestDrive -ChildPath $((new-guid).guid)
             $null = New-Item -Path $TestDir -ItemType:Directory -Force
@@ -48,16 +48,22 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
             $script:Result = & $ScriptPath -Destination $TestDir
         }
 
-        It 'Request releases.json of every channel' {
-            foreach ($channel in '8.0', '9.0', '10.0') {
+        It 'Request releases.json of 10.0 and 11.0 only' {
+            foreach ($channel in '10.0', '11.0') {
                 Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter {
-                    $Uri -eq "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/$channel/releases.json"
+                    $Uri -eq "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json"
                 }
             }
+            Should -Invoke Invoke-RestMethod -Times 2 -Exactly
         }
 
-        It 'Create folder, installer and Install.ps1 for every channel' {
-            foreach ($ver in $Versions.Values) {
+        It 'Do not build the channels out of support' {
+            Join-Path $TestDir 'Microsoft\Windows Desktop Runtime-8.0.33' | Should -Not -Exist
+            Join-Path $TestDir 'Microsoft\Windows Desktop Runtime-9.0.12' | Should -Not -Exist
+        }
+
+        It 'Create folder, installer and Install.ps1 for every default channel' {
+            foreach ($ver in $Versions['10.0'], $Versions['11.0']) {
                 $dir = Join-Path $TestDir "Microsoft\Windows Desktop Runtime-$ver"
                 $dir | Should -Exist
                 Join-Path $dir "windowsdesktop-runtime-$ver-win-x64.exe" | Should -Exist
@@ -66,11 +72,11 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
         }
 
         It 'Select only the x64 exe' {
-            Should -Invoke Invoke-WebRequest -Times 3 -Exactly -ParameterFilter { $Uri -like '*-win-x64.exe' }
+            Should -Invoke Invoke-WebRequest -Times 2 -Exactly -ParameterFilter { $Uri -like '*-win-x64.exe' }
         }
 
         It 'Install.ps1 contains correct values' {
-            foreach ($ver in $Versions.Values) {
+            foreach ($ver in $Versions['10.0'], $Versions['11.0']) {
                 $content = Get-Content -Path (Join-Path $TestDir "Microsoft\Windows Desktop Runtime-$ver\Install.ps1") -Raw
                 $content | Should -Match ([regex]::Escape("windowsdesktop-runtime-$ver-win-x64.exe"))
                 $content | Should -Match ([regex]::Escape('/install /quiet /norestart'))
@@ -153,7 +159,7 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
             New-Item -Path $TestDir -ItemType Directory -Force | Out-Null
 
             Mock Invoke-RestMethod {
-                if ($Uri -like '*/9.0/*') { throw 'Unable to connect to the remote server' }
+                if ($Uri -like '*/11.0/*') { throw 'Unable to connect to the remote server' }
                 return $Replies[($Uri -split '/')[-2]]
             }
             Mock Invoke-WebRequest {
@@ -169,7 +175,6 @@ Describe 'New-WindowsDesktopRuntime.ps1' {
         }
 
         It 'Still build the other channels' {
-            Join-Path $TestDir 'Microsoft\Windows Desktop Runtime-8.0.33\Install.ps1' | Should -Exist
             Join-Path $TestDir 'Microsoft\Windows Desktop Runtime-10.0.2\Install.ps1' | Should -Exist
         }
     }

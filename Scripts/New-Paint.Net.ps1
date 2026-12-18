@@ -80,16 +80,21 @@ try {
 # Extract installer from zip archive
 try {
     Write-Host " * Expand '$fileName' to '$installerDir'"
-    Expand-Archive -Path $installerPath -DestinationPath $installerDir
-    Remove-Item $installerPath -Force
+    Expand-Archive -Path $installerPath -DestinationPath $installerDir -Force -ErrorAction Stop
+    Remove-Item $installerPath -Force -ErrorAction Stop
 } catch {
     Write-Host " * $($_.Exception.Message)" @fail
     exit 1
 }
 
 
-$installerPath = Get-ChildItem -Path $installerDir -Filter "$searchPattern*msi"|
+# the msi inside the zip has its own name (paint.net.5.2.1.winmsi.x64.zip -> PaintDotNet.x64.msi)
+$installerPath = Get-ChildItem -Path $installerDir -Filter '*.msi' -File |
     Select-Object -First 1 -ExpandProperty FullName
+if ([string]::IsNullOrEmpty($installerPath)) {
+    Write-Host " * No msi file found in '$fileName'" @fail
+    exit 1
+}
 $fileName = Split-Path -Path $installerPath -Leaf
 
 # Create install script

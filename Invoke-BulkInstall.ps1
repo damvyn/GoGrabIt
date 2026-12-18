@@ -19,7 +19,7 @@
 .EXAMPLE
     .\Invoke-BulkInstall.ps1 -Destination D:\BulkTest
 .EXAMPLE
-    .\Invoke-BulkInstall.ps1 -Include 'New-7Zip.ps1', 'New-3DxWare.ps1' -RebootOnRequest
+    .\Invoke-BulkInstall.ps1 -Include 'New-7Zip.ps1', 'New-VcRedist.ps1' -RebootOnRequest
 #>
 [CmdletBinding()]
 param(
