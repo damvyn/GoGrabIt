@@ -77,7 +77,27 @@ ManifestType: installer
         It 'Install.ps1 has product name and version' {
             $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
             $content | Should -Match ([regex]::Escape('Install 3DxWare 10.9.16.13...'))
-            $content | Should -Not -Match '<[A-Za-z]+>'
+            $content | Should -Not -Match '<APPNAME>|<VERSION>|<EXE>|<PARAMS>|<FILE>|<ExitCodes>'
+        }
+
+        It 'Install.ps1 does not wait for processes left running by the installer' {
+            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
+            $content | Should -Not -Match "'Wait'\s*=\s*\`$true"
+            $content | Should -Match ([regex]::Escape('$process.WaitForExit()'))
+        }
+
+        It 'Install.ps1 stops 3DxService and removes its autorun' {
+            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
+            $content | Should -Match ([regex]::Escape("Get-Process -Name '3DxService'"))
+            $content | Should -Match ([regex]::Escape("-Name '3DxWare Service'"))
+        }
+
+        It 'Install.ps1 creates the settings file and passes it to the installer' {
+            $content = Get-Content -Path (Join-Path $TestDir "$ProductDir\Install.ps1") -Raw
+            $content | Should -Match ([regex]::Escape('LoadSettings=`"$PSScriptRoot\3DxWareSettings.xml`"'))
+            $content | Should -Match ([regex]::Escape('<ProductVersion>10.9.16.13</ProductVersion>'))
+            $content | Should -Match ([regex]::Escape('<StringVariable Id="AutoCheckForUpdates">0</StringVariable>'))
+            $content | Should -Match ([regex]::Escape('<StringVariable Id="NoDesktopIcon">1</StringVariable>'))
         }
 
         It 'Install.ps1 is valid PowerShell' {

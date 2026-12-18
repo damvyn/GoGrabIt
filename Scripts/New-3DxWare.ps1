@@ -8,7 +8,7 @@ $vendorName = '3Dconnexion'
 # the vendor does not publish the version of the file, so it is taken from the winget manifests
 $productUrl = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/3/3Dconnexion/3DxWare/10'
 $manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/3/3Dconnexion/3DxWare/10/{0}/3Dconnexion.3DxWare.10.installer.yaml'
-$installParams = '/quiet /norestart'
+$installParams = 'LoadSettings=`"$PSScriptRoot\3DxWareSettings.xml`" /quiet /norestart'
 $exitCodes = "0, 3010"
 # ------------------------------------------------------------------------------
 
@@ -106,7 +106,10 @@ try {
 
 
 # ------------------------------------------------------------------------------
-# Create install script from template
+# Create install script from template.
+# The installer starts 3DxService (and its child processes) and leaves them running.
+# Start-Process -Wait waits for the whole process tree, so Install.ps1 would never return:
+# wait for the installer process only, then stop 3DxService and remove its autorun.
 $installTemplate = @'
 #Requires -RunAsAdministrator
 [CmdletBinding()]
@@ -116,13 +119,37 @@ $exitCodes = <ExitCodes>
 $installParams = @{
     'FilePath' = "<EXE>"
     'ArgumentList' = "<PARAMS>"
-    'Wait' = $true
     'PassThru' = $true
+}
+
+# Installation settings: no update check, no desktop icon
+$settings = @"
+<?xml version="1.0" encoding="utf-8"?>
+<Settings>
+  <ProductVersion><VERSION></ProductVersion>
+  <InstallFolder><![CDATA[C:\Program Files\3Dconnexion\3DxWare]]></InstallFolder>
+  <StringVariables>
+    <StringVariable Id="AutoCheckForUpdates">0</StringVariable>
+    <StringVariable Id="NoDesktopIcon">1</StringVariable>
+  </StringVariables>
+  <Components />
+</Settings>
+"@
+
+function Stop-ProcessTree {
+    param( [int]$ProcessId )
+    Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $ProcessId" |
+        ForEach-Object { Stop-ProcessTree -ProcessId $_.ProcessId }
+    Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
 }
 
 try {
     Write-Host " * Install <APPNAME> <VERSION>..." -NoNewLine
-    $exitCode = ( Start-Process @installParams).ExitCode
+    $settings | Out-File -FilePath "$PSScriptRoot\3DxWareSettings.xml" -Encoding utf8
+    $process = Start-Process @installParams
+    $null = $process.Handle # keep the handle, otherwise ExitCode can be empty
+    $process.WaitForExit()  # the installer only, not the processes it leaves running
+    $exitCode = $process.ExitCode
 } catch {
     Write-Host "[FAIL]" -ForegroundColor 'Red'
     Write-Host $($_.Exception.Message) -ForegroundColor Red
@@ -134,6 +161,15 @@ if ($exitCode -notin $exitCodes) {
 } else {
     Write-Host "[OK]" -ForegroundColor 'Green'
 }
+
+# Stop processes started at the end of the installation
+Get-Process -Name '3DxService' -ErrorAction SilentlyContinue |
+    ForEach-Object { Stop-ProcessTree -ProcessId $_.Id }
+
+# Remove application autorun
+$regPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+Remove-ItemProperty -Path $regPath -Name '3DxWare Service' -ErrorAction SilentlyContinue
+
 exit $exitCode
 '@
 
